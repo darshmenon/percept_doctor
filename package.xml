@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>percept_doctor</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <description>Attach to a running ROS 2 robot and report camera, depth and point cloud health. Read-only.</description>
   <maintainer email="darshmenon02@gmail.com">darshmenon</maintainer>
   <license>Apache-2.0</license>
