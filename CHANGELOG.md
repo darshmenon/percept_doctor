@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fix: `--learn` no longer writes a baseline without a stream that appeared late. It now runs up to 15 s longer until every advertised stream has 5 whole seconds of messages, names streams it skipped, and exits 1 without touching the file when it learned nothing (before: empty file, exit 0). This was behind a failed Jazzy CI run (`KeyError: /cam/image_raw`), reproduced by starting the fake camera late.
 
 ## 0.2.0
 - Builds and passes its tests on ROS 2 Lyrical in CI (not yet run against a live robot or sim on Lyrical).

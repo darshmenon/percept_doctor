@@ -44,6 +44,24 @@ def test_learn_then_baseline_flags_a_slowed_camera(tmp_path):
     assert 'RATE_DROP' in found and 'LOW_RATE' not in found, found
 
 
+def test_learn_waits_for_a_camera_that_comes_up_late(tmp_path):
+    # the camera appears about 4.5 s into a 7 s learn: too late for 5 whole seconds inside the requested time
+    f = str(tmp_path / 'base.json')
+    run(['--delay', '6'], extra=['--learn', '7', '--baseline-file', f], learn=True)
+    learned = json.load(open(f))['streams']
+    assert 10 < learned['/cam/image_raw']['hz'] < 20, learned
+
+
+def test_learn_with_no_camera_fails_and_keeps_the_old_baseline(tmp_path):
+    f = tmp_path / 'base.json'
+    f.write_text('keep me')
+    env = dict(os.environ, ROS_DOMAIN_ID='199', ROS_LOCALHOST_ONLY='1')
+    p = subprocess.run([sys.executable, '-m', 'percept_doctor.doctor', '--learn', '2', '--baseline-file', str(f)],
+                       env=env, cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert p.returncode == 1 and 'learned nothing' in p.stdout, p.stdout + p.stderr
+    assert f.read_text() == 'keep me'
+
+
 def test_healthy_camera_exits_zero():
     rc, found = run([])
     assert rc == 0 and not [c for c, lv in found.items() if lv == 'ERROR'], found

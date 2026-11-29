@@ -8,6 +8,7 @@ MIN_SECONDS = 5         # whole seconds of data needed to trust a stream's basel
 DROP_RATIO = 0.5        # recent rate below this fraction of the baseline is a drop
 SPIKE_RATIO = 2.0       # recent rate above this multiple is a spike
 WINDOW_S = 6.0          # look-back used by `check`
+LEARN_EXTRA_S = 15.0    # --learn may run this much longer for streams that appeared late
 
 
 def per_second_counts(times):
@@ -37,6 +38,16 @@ def learn(arrivals):
         mad = statistics.median(abs(x - med) for x in c)
         out[stream] = {'hz': round(float(med), 3), 'jitter': round(float(mad), 3), 'n': len(times)}
     return out
+
+
+def learn_done(arrivals, advertised, elapsed, secs, extra=LEARN_EXTRA_S):
+    """True when --learn may stop: the requested time has passed and every advertised stream has enough whole seconds,
+    or the extra time has run out. Discovery on a loaded machine can eat most of a short run."""
+    if elapsed < secs:
+        return False
+    if elapsed >= secs + extra:
+        return True
+    return bool(advertised) and all(len(per_second_counts(list(arrivals.get(s, ())))) >= MIN_SECONDS for s in advertised)
 
 
 def recent_rate(times, now, window=WINDOW_S):

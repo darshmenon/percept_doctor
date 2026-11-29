@@ -46,7 +46,7 @@ Thresholds are the defaults in `Config` (`core.py`); `--grace`, `--stale` and `-
 A camera that is healthy at 15 Hz on one robot may be struggling at 15 Hz on another. Record normal once, then get warned on drift:
 
 ```bash
-percept_doctor --learn 60 --baseline-file my_robot.json     # on healthy sensors: writes each stream's normal rate
+percept_doctor --learn 60 --baseline-file my_robot.json     # on healthy sensors: writes each stream's normal rate (waits up to 15 s more for late streams)
 percept_doctor --baseline --baseline-file my_robot.json     # later: RATE_DROP / RATE_SPIKE below half or above double normal
 ```
 

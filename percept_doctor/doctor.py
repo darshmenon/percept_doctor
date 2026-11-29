@@ -49,8 +49,6 @@ def main(argv=None):
     ap.add_argument('--baseline', action='store_true', help='also flag streams far slower or faster than the learned baseline')
     ap.add_argument('--once', type=float, default=0.0, help='watch N seconds, print one report, exit 1 on any ERROR')
     args, ros_args = ap.parse_known_args(argv)
-    if args.learn:
-        args.once = args.learn
 
     rclpy.init(args=ros_args)
     node = Node('percept_doctor')
@@ -130,20 +128,35 @@ def main(argv=None):
               f'\n--- percept_doctor {time.strftime("%H:%M:%S")} ns="{prefix}" ---\n{fmt(found, args.hints)}', flush=True)
         return found
 
-    def tick():
-        if args.learn:
-            from percept_doctor import baseline as bl
-            learned = bl.learn({k: v.times for k, v in s.streams.items()})
+    def finish_learn():
+        from percept_doctor import baseline as bl
+        arrivals = {k: v.times for k, v in s.streams.items()}
+        if not bl.learn_done(arrivals, s.advertised, now() - s.t0, args.learn):
+            return
+        learned = bl.learn(arrivals)
+        if not learned:
+            print(f'learned nothing: no stream had {bl.MIN_SECONDS} whole seconds of messages; '
+                  f'{args.baseline_file} left unchanged', flush=True)
+        else:
             bl.save(learned, args.baseline_file)
             print(f'learned {len(learned)} streams -> {args.baseline_file}: ' +
                   ', '.join(f'{k} {v["hz"]:g} Hz' for k, v in sorted(learned.items())), flush=True)
-            raise SystemExit(0)
+            skipped = sorted(set(s.advertised) - set(learned))
+            if skipped:
+                print('not learned (too few messages): ' + ', '.join(skipped), flush=True)
+        exit_code['v'] = 0 if learned else 1
+        raise SystemExit(exit_code['v'])
+
+    def tick():
         found = report()
         if args.once:
             exit_code['v'] = 1 if any(x.level == 'ERROR' for x in found) else 0
             raise SystemExit(exit_code['v'])
 
-    node.create_timer(args.once if args.once else args.period, tick)
+    if args.learn:
+        node.create_timer(0.5, finish_learn)
+    else:
+        node.create_timer(args.once if args.once else args.period, tick)
     node.get_logger().info(f'watching {prefix or "/"} for image, depth and point cloud topics - Ctrl+C to stop')
     try:
         rclpy.spin(node)
