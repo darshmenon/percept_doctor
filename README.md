@@ -3,11 +3,45 @@
 [![CI](https://github.com/darshmenon/percept_doctor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/darshmenon/percept_doctor/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
-**Why can't my robot see?** Attach to a running ROS 2 robot and get a one-line cause for a broken camera, depth sensor or point cloud. Read-only: it subscribes to sensor topics and never publishes or changes anything.
+**Use it when** your robot's camera or depth sensor is not working, or whatever uses the images gets nothing useful.
+
+**What it does:** checks ROS 2 image, depth and point cloud (3D points) streams and tells you if they are missing, frozen, too dark or empty. It only reads. It does not check 2D laser scans (`LaserScan`).
+
+**What you get back:** findings with a code and, with `--hints`, a next step:
+
+```
+ERROR [IMAGE_FROZEN] /cam/image_raw delivers identical frames (10+ in a row): the camera driver is stuck
+      -> restart the camera driver; a stuck pipeline keeps republishing the last frame
+```
+
+**First command,** with your sensors running (after [Install](#install)):
+
+```bash
+percept_doctor --once 10 --hints       # watch 10 s, print one report, exit 1 on any ERROR
+```
 
 Companion to [nav2_doctor](https://github.com/darshmenon/nav2_doctor) (why isn't my robot moving?), [armdoc](https://github.com/darshmenon/armdoc) (why isn't my arm moving?) and [slam_doctor](https://github.com/darshmenon/slam_doctor) (is my SLAM healthy?).
 
+## Install
+
+Not on PyPI; install from GitHub. It needs a sourced ROS 2 environment (CI builds it on Humble, Jazzy and Lyrical).
+
+```bash
+source /opt/ros/humble/setup.bash               # use your distro
+/usr/bin/python3 -m venv --system-site-packages ~/doctor-venv && source ~/doctor-venv/bin/activate   # the Python your ROS uses
+pip install git+https://github.com/darshmenon/percept_doctor
+```
+
+Or with colcon:
+
+```bash
+cd ~/ros2_ws/src && git clone https://github.com/darshmenon/percept_doctor.git
+cd .. && colcon build --packages-select percept_doctor && source install/setup.bash
+```
+
 ## Quick start
+
+A pip install gives you the `percept_doctor` command; the `ros2 run` form below needs the colcon build.
 
 ```bash
 ros2 run percept_doctor percept_doctor                  # live, a report every 2 s
@@ -17,11 +51,6 @@ ros2 run percept_doctor percept_doctor --ns /camera     # only topics under one 
 ```
 
 Sensor topics are found by message type (`sensor_msgs/Image`, `PointCloud2`), up to 8 at a time, so it needs no configuration. Compressed and theora variants are skipped.
-
-```
-ERROR [IMAGE_FROZEN] /cam/image_raw delivers identical frames (10+ in a row): the camera driver is stuck
-      -> restart the camera driver; a stuck pipeline keeps republishing the last frame
-```
 
 ## What it checks
 
@@ -56,12 +85,13 @@ The rate is the median messages per second: plain statistics, no model. A silent
 
 - Image statistics come from a small subsample (about 48 x 64 pixels), so it is cheap, but it cannot see a small defect.
 - Supported encodings: `rgb8`, `bgr8`, `rgba8`, `bgra8`, `mono8`, `mono16`, `16UC1`, `32FC1`. Others (Bayer, YUV) are counted for rate and staleness only.
+- 2D laser scans (`LaserScan`) are not checked; [nav2_doctor](https://github.com/darshmenon/nav2_doctor) reports a missing or silent scan.
 - It does not check calibration quality, focus, or whether a detector finds anything.
 - `PointCloud2` is checked for rate, lag and emptiness, not for point quality.
 
 ## Status
 
-As of 0.1.0: 11 unit tests of the checks, plus end-to-end runs:
+`test/` has 42 tests: 31 run without ROS, and 11 end-to-end tests need a sourced ROS 2 environment. Hands-on runs, as of 0.1.0:
 
 - **Fake camera:** healthy, dark, frozen, no `camera_info`, silent each gave the expected finding.
 - **UR3 Gazebo sim** (head and wrist cameras, depth, point clouds, 7 streams): reads healthy. Pausing the sim made all 7 streams `STREAM_STALE` with a growing silence time, and they returned to healthy after the resume.
@@ -71,4 +101,4 @@ As of 0.1.0: 11 unit tests of the checks, plus end-to-end runs:
 
 Not tested: a depth sensor or RealSense on hardware, and ROS 2 Jazzy or Lyrical locally (CI builds them). Run it on your own sensors and report what it gets wrong.
 
-CI builds it on ROS 2 Humble, Jazzy and Lyrical. Build: `colcon build --packages-select percept_doctor`. Tests: `python3 -m pytest test` (no ROS needed). Try it without a robot: `python3 test/fake_camera.py [--dark|--frozen|--no-info|--stop-after N|--sim]`, or on a real webcam: `python3 test/webcam_bridge.py --seconds 30` (publishes `/cam/image_raw`, writes nothing to disk).
+CI builds it on ROS 2 Humble, Jazzy and Lyrical. Build: `colcon build --packages-select percept_doctor`. Tests: `python3 -m pytest test` (the ROS tests are skipped without ROS). Try it without a robot: `python3 test/fake_camera.py [--dark|--frozen|--no-info|--stop-after N|--sim]`, or on a real webcam: `python3 test/webcam_bridge.py --seconds 30` (publishes `/cam/image_raw`, writes nothing to disk).
