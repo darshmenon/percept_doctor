@@ -132,7 +132,7 @@ def test_unsupported_encoding_is_ignored_and_every_code_has_a_hint():
     assert image_stats(b'\x00' * 10, 2, 2, 4, 'bayer_rggb8') is None
     s = State(t0=0.0)
     s.info_topics.add('i')
-    now = live_image(s, 3.0)
+    live_image(s, 3.0)
     produced = {'NO_SENSORS', 'STREAM_NONE', 'STREAM_STALE', 'LOW_RATE', 'STREAM_LAG', 'IMAGE_FLAT', 'IMAGE_DARK',
                 'IMAGE_SATURATED', 'IMAGE_FROZEN', 'DEPTH_POOR', 'DEPTH_DEAD', 'CLOUD_EMPTY', 'NO_CAMERA_INFO'}
     assert produced <= set(HINTS)
