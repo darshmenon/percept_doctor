@@ -21,8 +21,13 @@ def fmt(findings, hints=False):
 
 
 def to_json(findings, ns, now_wall):
-    return json.dumps({'time': now_wall, 'ns': ns, 'ok': not any(x.level == 'ERROR' for x in findings),
-                       'findings': [dict(x.__dict__, hint=HINTS.get(x.code)) for x in findings]})
+    from percept_doctor import _doctor_json as dj
+    out = {'time': now_wall, 'ns': ns, 'ok': not any(x.level == 'ERROR' for x in findings),
+           'findings': [dict(x.__dict__, hint=HINTS.get(x.code)) for x in findings]}
+    shared = dj.envelope('percept_doctor', dj.pkg_version('percept_doctor'), [(x.level, x.code, x.msg) for x in findings])
+    for old, new in zip(out['findings'], shared['findings']):      # old keys stay; the shared ones go beside them
+        old.update(severity=new['severity'], message=new['message'], evidence=new['evidence'])
+    return json.dumps(dict(out, **{k: v for k, v in shared.items() if k != 'findings'}))
 
 
 def main(argv=None):

@@ -64,6 +64,15 @@ def depth_like(encoding):
 def image_stats(data, height, width, step, encoding):
     """Cheap statistics from a raw image buffer (a ~48 x 64 subsample). None when the encoding is unsupported."""
     enc = encoding.lower()
+    if enc in ('yuv422_yuy2', 'yuyv', 'yuv422', 'uyvy'):      # 2 bytes per pixel; brightness is the Y byte
+        arr = np.frombuffer(bytes(data), dtype=np.uint8)
+        if height == 0 or width == 0 or step < width * 2 or arr.size < step * height:
+            return None
+        y = arr[:step * height].reshape(height, step)[:, :width * 2]
+        y = y[:, 0::2] if enc in ('yuv422_yuy2', 'yuyv') else y[:, 1::2]
+        return image_stats(y.tobytes(), height, width, width, 'mono8')
+    if enc.startswith('bayer_'):                               # raw sensor mosaic: intensity stats on the raw bytes
+        return image_stats(data, height, width, step, 'mono8')
     ch = {'rgb8': 3, 'bgr8': 3, 'rgba8': 4, 'bgra8': 4, 'mono8': 1, '8uc1': 1, 'mono16': 1, '16uc1': 1, '32fc1': 1}.get(enc)
     if ch is None or height == 0 or width == 0:
         return None

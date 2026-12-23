@@ -102,3 +102,19 @@ The rate is the median messages per second: plain statistics, no model. A silent
 Not tested: a depth sensor or RealSense on hardware, and ROS 2 Jazzy or Lyrical locally (CI builds them). Run it on your own sensors and report what it gets wrong.
 
 CI builds it on ROS 2 Humble, Jazzy and Lyrical. Build: `colcon build --packages-select percept_doctor`. Tests: `python3 -m pytest test` (the ROS tests are skipped without ROS). Try it without a robot: `python3 test/fake_camera.py [--dark|--frozen|--no-info|--stop-after N|--sim]`, or on a real webcam: `python3 test/webcam_bridge.py --seconds 30` (publishes `/cam/image_raw`, writes nothing to disk).
+
+## Tested on
+
+Only what was actually run (dates are when):
+- 2026-12-19: the unit tests (`python3 -m pytest -q`), 31 pass, 1 skipped, Python 3.10 on Ubuntu 22.04, no ROS simulation. Results described elsewhere in this README were produced by the author earlier and were not rerun on this date.
+
+## Works well with
+
+| Repo | How |
+|---|---|
+| [vslam_preflight](https://github.com/darshmenon/vslam_preflight) | visual SLAM needs good images |
+| [marker-servo](https://github.com/darshmenon/marker-servo) | needs a working camera |
+| [rosnav](https://github.com/darshmenon/rosnav) | depth and cloud for Nav2 |
+| [ros2_doctor_mcp](https://github.com/darshmenon/ros2_doctor_mcp) | uses or checks this repo |
+
+More robotics tools and stacks: [github.com/darshmenon](https://github.com/darshmenon?tab=repositories). If this helps you, a star on the repos you use is appreciated.

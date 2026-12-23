@@ -129,7 +129,8 @@ def test_sim_time_stamps_are_not_lag():
 
 
 def test_unsupported_encoding_is_ignored_and_every_code_has_a_hint():
-    assert image_stats(b'\x00' * 10, 2, 2, 4, 'bayer_rggb8') is None
+    assert image_stats(b'\x00' * 10, 2, 2, 4, 'bayer_rggb8') is not None
+    assert image_stats(b'\x00' * 10, 2, 2, 4, 'weird_enc') is None
     s = State(t0=0.0)
     s.info_topics.add('i')
     live_image(s, 3.0)
@@ -288,3 +289,29 @@ def test_baseline_ignores_a_silent_stream():
     s.baseline = bl.learn({k: v.times for k, v in s.streams.items()})
     found = codes(evaluate(s, end + 10.0))
     assert 'STREAM_STALE' in found and 'RATE_DROP' not in found
+
+
+def test_yuyv_and_bayer_have_statistics():
+    h, w = 48, 64
+    y = np.full((h, w), 120, np.uint8)
+    yuyv = np.stack([y, np.full((h, w), 128, np.uint8)], axis=2).reshape(h, w * 2)
+    s = image_stats(yuyv.tobytes(), h, w, w * 2, 'yuv422_yuy2')
+    assert s is not None and abs(s['mean'] - 120) < 1e-3
+    uyvy = np.stack([np.full((h, w), 128, np.uint8), y], axis=2).reshape(h, w * 2)
+    assert abs(image_stats(uyvy.tobytes(), h, w, w * 2, 'uyvy')['mean'] - 120) < 1e-3
+    raw = np.full((h, w), 30, np.uint8)
+    assert abs(image_stats(raw.tobytes(), h, w, w, 'bayer_rggb8')['mean'] - 30) < 1e-3
+    assert image_stats(b'', h, w, w * 2, 'yuyv') is None
+
+
+def test_to_json_has_shared_doctor_schema_beside_old_keys():
+    import json
+    from percept_doctor.core import Finding
+    from percept_doctor.doctor import to_json
+    j = json.loads(to_json([Finding('ERROR', 'STREAM_STALE', 'x'), Finding('WARN', 'NO_CAMERA_INFO', 'y')], '/cam', 1.0))
+    assert j['schema_version'] == 1 and j['tool'] == 'percept_doctor' and j['status'] == 'error' and j['exit_code'] == 1
+    assert [(x['code'], x['severity'], x['message'], x['evidence']) for x in j['findings']] == [
+        ('STREAM_STALE', 'error', 'x', {}), ('NO_CAMERA_INFO', 'warn', 'y', {})]
+    assert j['findings'][0]['level'] == 'ERROR' and j['findings'][0]['msg'] == 'x' and j['ok'] is False
+    w = json.loads(to_json([Finding('WARN', 'NO_CAMERA_INFO', 'y')], '', 1.0))
+    assert w['status'] == 'warn' and w['exit_code'] == 0
