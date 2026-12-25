@@ -5,7 +5,7 @@
 
 **Use it when** your robot's camera or depth sensor is not working, or whatever uses the images gets nothing useful.
 
-**What it does:** checks ROS 2 image, depth and point cloud (3D points) streams and tells you if they are missing, frozen, too dark or empty. It only reads. It does not check 2D laser scans (`LaserScan`).
+**What it does:** checks ROS 2 image, depth and point cloud (3D points) streams and tells you if they are missing, frozen, too dark or empty. It only reads. It checks 2D laser scans (`LaserScan`) only when you pass `--scan`.
 
 **What you get back:** findings with a code and, with `--hints`, a next step:
 
@@ -85,7 +85,7 @@ The rate is the median messages per second: plain statistics, no model. A silent
 
 - Image statistics come from a small subsample (about 48 x 64 pixels), so it is cheap, but it cannot see a small defect.
 - Supported encodings: `rgb8`, `bgr8`, `rgba8`, `bgra8`, `mono8`, `mono16`, `16UC1`, `32FC1`. Others (Bayer, YUV) are counted for rate and staleness only.
-- 2D laser scans (`LaserScan`) are not checked; [nav2_doctor](https://github.com/darshmenon/nav2_doctor) reports a missing or silent scan.
+- 2D laser scans (`LaserScan`) are checked only with `--scan` (rate and staleness like other streams, `SCAN_NO_RETURNS` when almost no beam has a return, `SCAN_FROZEN` for identical ranges in a row); the check logic is unit-tested, the ROS subscription for it has not been run on a live graph. [nav2_doctor](https://github.com/darshmenon/nav2_doctor) reports a missing or silent scan.
 - It does not check calibration quality, focus, or whether a detector finds anything.
 - `PointCloud2` is checked for rate, lag and emptiness, not for point quality.
 

@@ -5,7 +5,7 @@ import json
 import time
 
 from percept_doctor import __version__
-from percept_doctor.core import Config, HINTS, State, evaluate, feed, image_stats, sensor_kind
+from percept_doctor.core import Config, HINTS, State, evaluate, feed, image_stats, scan_stats, sensor_kind
 
 MAX_TOPICS = 8
 SKIP = ('compressed', 'theora', 'compressedDepth', 'zstd')
@@ -35,7 +35,7 @@ def main(argv=None):
     from rclpy.node import Node
     from rclpy.qos import qos_profile_sensor_data
     from rosgraph_msgs.msg import Clock
-    from sensor_msgs.msg import Image, PointCloud2
+    from sensor_msgs.msg import Image, LaserScan, PointCloud2
 
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--version', action='version', version=f'percept_doctor {__version__}')
@@ -44,6 +44,7 @@ def main(argv=None):
     ap.add_argument('--grace', type=float, default=Config.grace, help='seconds before a silent stream is an error')
     ap.add_argument('--stale', type=float, default=Config.stale, help='seconds of silence before a stream is stale')
     ap.add_argument('--min-rate', type=float, default=Config.min_rate, help='Hz below which a stream is slow')
+    ap.add_argument('--scan', action='store_true', help='also check sensor_msgs/LaserScan topics (off by default): rate, no returns, frozen ranges')
     ap.add_argument('--json', action='store_true', help='print one JSON object per report')
     ap.add_argument('--hints', action='store_true', help='print a suggested next step under each finding')
     ap.add_argument('--learn', type=float, default=0.0, metavar='SECS',
@@ -105,6 +106,12 @@ def main(argv=None):
             feed(s, topic, 'cloud', now(), stamp=stamp, points=m.width * m.height, sim=sim or clock_live())
         return cb
 
+    def on_scan(topic):
+        def cb(m):
+            stamp, sim = stamp_of(m.header)
+            feed(s, topic, 'scan', now(), stamp=stamp, stats=scan_stats(m.ranges, m.range_min, m.range_max), sim=sim or clock_live())
+        return cb
+
     def discover():
         for topic, types in node.get_topic_names_and_types():
             if prefix and not topic.startswith(prefix):
@@ -114,12 +121,14 @@ def main(argv=None):
             if 'sensor_msgs/msg/CameraInfo' in types and node.get_publishers_info_by_topic(topic):
                 s.info_topics.add(topic)
             for t in types:
-                kind = sensor_kind(t)
+                kind = 'scan' if (args.scan and t == 'sensor_msgs/msg/LaserScan') else sensor_kind(t)
                 if kind is None or not node.get_publishers_info_by_topic(topic):
                     continue
                 s.advertised.setdefault(topic, kind)
                 if topic not in subscribed and len(subscribed) < MAX_TOPICS:
-                    if kind == 'image':
+                    if kind == 'scan':
+                        subscribed[topic] = node.create_subscription(LaserScan, topic, on_scan(topic), qos_profile_sensor_data)
+                    elif kind == 'image':
                         subscribed[topic] = node.create_subscription(Image, topic, on_image(topic), qos_profile_sensor_data)
                     else:
                         subscribed[topic] = node.create_subscription(PointCloud2, topic, on_cloud(topic), qos_profile_sensor_data)

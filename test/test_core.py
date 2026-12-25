@@ -315,3 +315,32 @@ def test_to_json_has_shared_doctor_schema_beside_old_keys():
     assert j['findings'][0]['level'] == 'ERROR' and j['findings'][0]['msg'] == 'x' and j['ok'] is False
     w = json.loads(to_json([Finding('WARN', 'NO_CAMERA_INFO', 'y')], '', 1.0))
     assert w['status'] == 'warn' and w['exit_code'] == 0
+
+
+def _scan_run(make, n=60, hz=10, topic='/scan'):
+    from percept_doctor.core import scan_stats
+    s = State(t0=0.0)
+    for i in range(n):
+        t = i / hz
+        feed(s, topic, 'scan', t, stamp=t, stats=scan_stats(make(i), 0.1, 10.0))
+    return s, (n - 1) / hz
+
+
+def test_scan_healthy_blind_and_frozen():
+    rng = np.random.default_rng(0)
+    healthy, now = _scan_run(lambda i: 3 + np.random.default_rng(i).normal(0, 0.02, 360))
+    assert codes(evaluate(healthy, now)) == {'HEALTHY'}
+    blind, now = _scan_run(lambda i: np.full(360, np.inf))
+    assert 'SCAN_NO_RETURNS' in codes(evaluate(blind, now))
+    assert 'SCAN_FROZEN' not in codes(evaluate(blind, now))     # blind, not frozen: one finding is enough
+    frozen, now = _scan_run(lambda i: np.full(360, 2.5) + np.linspace(0, 1, 360))
+    out = codes(evaluate(frozen, now))
+    assert 'SCAN_FROZEN' in out and 'SCAN_NO_RETURNS' not in out
+
+
+def test_scan_out_of_range_counts_as_no_return_and_hints_exist():
+    from percept_doctor.core import scan_stats
+    st = scan_stats([0.0, 20.0, float('nan'), 1.0], 0.1, 10.0)
+    assert st['scan_valid'] == 0.25
+    assert scan_stats([], 0, 1) is None
+    assert {'SCAN_NO_RETURNS', 'SCAN_FROZEN'} <= set(HINTS)

@@ -21,6 +21,7 @@ class Config:
     depth_dead: float = 0.01     # valid-depth fraction below which depth is dead
     lag_max: float = 0.5         # s of header-stamp lag before STREAM_LAG
     window: float = 5.0          # s of history the checks look at
+    scan_valid_min: float = 0.02  # LaserScan: fraction of beams with a return below which the scan is blind
 
 
 @dataclass
@@ -90,6 +91,17 @@ def image_stats(data, height, width, step, encoding):
     a = a.astype(np.float32)
     valid = np.isfinite(a) & (a > 0)
     return {'valid': float(valid.mean()), 'sig': sig}
+
+
+def scan_stats(ranges, range_min=0.0, range_max=float('inf')):
+    """Health numbers from a LaserScan: fraction of beams with a usable return, and a signature of the ranges.
+    A usable return is finite and inside [range_min, range_max]."""
+    r = np.asarray(ranges, dtype=np.float32)
+    if r.size == 0:
+        return None
+    ok = np.isfinite(r) & (r >= range_min) & (r <= range_max)
+    return {'scan_valid': float(ok.mean()), 'scan_std': float(r[ok].std()) if ok.any() else 0.0,
+            'sig': hash(np.round(r[::max(1, r.size // 64)], 4).tobytes())}
 
 
 def feed(s, topic, kind, now, stamp=None, stats=None, points=None, header_stamp=None, sim=False):
@@ -179,6 +191,17 @@ def evaluate(s, now, c=Config()):
                     f.append(Finding(ERROR, 'IMAGE_FROZEN', f'{st.name} delivers identical frames ({c.frozen_frames}+ in a row) '
                                      'while its stamps keep advancing: the pixels are frozen but the driver keeps stamping '
                                      '(a real sensor always has noise)'))
+        elif st.kind == 'scan':
+            sc = [d for d in recent if 'scan_valid' in d]
+            if sc:
+                v = float(np.mean([d['scan_valid'] for d in sc]))
+                if v < c.scan_valid_min:
+                    f.append(Finding(WARN, 'SCAN_NO_RETURNS', f'{st.name} has returns on only {v:.1%} of beams '
+                                     '(all inf/NaN/out of range): lidar blocked, pointed at open space, or a driver fault'))
+            if len(st.sigs) >= c.frozen_frames and len(set(list(st.sigs)[-c.frozen_frames:])) == 1 \
+                    and not (sc and max(d['scan_valid'] for d in sc) < c.scan_valid_min):
+                f.append(Finding(WARN, 'SCAN_FROZEN', f'{st.name} delivers identical ranges ({c.frozen_frames}+ scans in a row): '
+                                 'a real lidar has noise, so the driver may be republishing one scan'))
         elif st.kind == 'cloud':
             pts = [d['points'] for d in recent if 'points' in d]
             if pts and max(pts) == 0:
@@ -193,6 +216,8 @@ def evaluate(s, now, c=Config()):
 
 
 HINTS = {
+    'SCAN_NO_RETURNS': 'check the lidar is not covered, the range limits in the driver, and that it is not facing open space',
+    'SCAN_FROZEN': 'restart the lidar driver; if the scene is a perfectly still simulation this is expected',
     'RATE_DROP': 'a stream is much slower than this robot\'s learned normal: check USB bandwidth, CPU load or a throttled driver; re-learn with --learn if the change is intended',
     'RATE_SPIKE': 'a stream is much faster than this robot\'s learned normal: a duplicate publisher or a changed driver setting; re-learn with --learn if intended',
     'NO_SENSORS': 'check ROS_DOMAIN_ID and the namespace; `ros2 topic list -t | grep -E "Image|PointCloud2"`',
