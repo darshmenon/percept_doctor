@@ -24,12 +24,12 @@ Companion to [nav2_doctor](https://github.com/darshmenon/nav2_doctor) (why isn't
 
 ## Install
 
-Not on PyPI; install from GitHub. It needs a sourced ROS 2 environment (CI builds it on Humble, Jazzy and Lyrical).
+Install from PyPI. It needs a sourced ROS 2 environment (CI builds it on Humble, Jazzy and Lyrical).
 
 ```bash
 source /opt/ros/humble/setup.bash               # use your distro
 /usr/bin/python3 -m venv --system-site-packages ~/doctor-venv && source ~/doctor-venv/bin/activate   # the Python your ROS uses
-pip install git+https://github.com/darshmenon/percept_doctor
+pip install percept_doctor
 ```
 
 Or with colcon:
