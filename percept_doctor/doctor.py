@@ -31,7 +31,13 @@ def to_json(findings, ns, now_wall):
 
 
 def main(argv=None):
-    import rclpy
+    try:
+        import rclpy
+    except ImportError:
+        # pip install brings the doctor but not rclpy: that only comes from a ROS 2 install
+        print('percept_doctor needs a ROS 2 environment (rclpy was not found). Source ROS 2 first '
+              '(`source /opt/ros/<distro>/setup.bash`).')
+        return 2
     from rclpy.node import Node
     from rclpy.qos import qos_profile_sensor_data
     from rosgraph_msgs.msg import Clock
