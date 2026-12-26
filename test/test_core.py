@@ -344,3 +344,38 @@ def test_scan_out_of_range_counts_as_no_return_and_hints_exist():
     assert st['scan_valid'] == 0.25
     assert scan_stats([], 0, 1) is None
     assert {'SCAN_NO_RETURNS', 'SCAN_FROZEN'} <= set(HINTS)
+
+
+def _stamped_run(stamps, topic='/cam/image_raw'):
+    s = State(t0=0.0)
+    s.info_topics.add('i')
+    for i, t in enumerate(stamps):
+        data, h, w, step, enc = rgb(seed=i)
+        feed(s, topic, 'image', t, stamp=t, stats=image_stats(data, h, w, step, enc), header_stamp=t)
+    return s, stamps[-1]
+
+
+def test_frame_gaps_are_reported_when_frames_go_missing():
+    s, now = _stamped_run([i / 15 for i in range(1, 90) if i % 8])     # every 8th frame never arrives
+    out = evaluate(s, now, Config())
+    assert 'FRAME_GAP' in codes(out) and 'FRAME_GAP' in HINTS
+    assert not any(x.level == 'ERROR' for x in out)
+
+
+def test_steady_jittery_or_single_drop_streams_have_no_frame_gap():
+    jitter = np.random.default_rng(1).uniform(-0.01, 0.01, 90)
+    for stamps in ([i / 15 for i in range(1, 90)],
+                   [i / 15 + jitter[i] for i in range(1, 90)],
+                   [i / 15 for i in range(1, 90) if i != 50]):
+        s, now = _stamped_run(stamps)
+        assert 'FRAME_GAP' not in codes(evaluate(s, now, Config()))
+
+
+def test_missing_frames_counts_and_ignores_repeats_and_resets():
+    from percept_doctor.core import missing_frames
+    assert missing_frames([1.0, 1.1, 1.2]) is None
+    base = [1 + i * 0.1 for i in range(20)]
+    assert missing_frames(base) == 0
+    assert missing_frames(base[:10] + base[13:]) == 3
+    assert missing_frames(base + base) == 0            # a sim reset jumps back: not a gap
+    assert missing_frames([5.0] * 30) is None          # a stuck stamp is IMAGE_FROZEN's job

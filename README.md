@@ -60,6 +60,7 @@ Sensor topics are found by message type (`sensor_msgs/Image`, `PointCloud2`), up
 | `STREAM_NONE` | error | a sensor topic is advertised but no message ever arrived (driver up but silent, or a QoS mismatch) |
 | `STREAM_STALE` | error | a stream went silent for more than 2 s |
 | `LOW_RATE` | warn | a live stream runs below 5 Hz |
+| `FRAME_GAP` | warn | more than 5% of frames (and at least two) are missing, judged from gaps in the header stamps; dropped by the driver or lost in transport. Unit-tested, not yet run on a live camera |
 | `STREAM_LAG` | warn | messages arrive more than 0.5 s after their header stamp (ignored under sim time) |
 | `IMAGE_DARK` / `IMAGE_FLAT` / `IMAGE_SATURATED` | warn | very dark, no contrast (covered lens or blank), or blown out |
 | `IMAGE_FROZEN` | error | ten or more identical frames with an identical stamp, **or** identical frames while the stamps keep advancing on a real clock: the pixels are frozen but the driver keeps stamping (seen on ZED X). Real sensors always have noise |
@@ -91,7 +92,7 @@ The rate is the median messages per second: plain statistics, no model. A silent
 
 ## Status
 
-`test/` has 42 tests: 31 run without ROS, and 11 end-to-end tests need a sourced ROS 2 environment. Hands-on runs, as of 0.1.0:
+`test/` has 49 tests: 38 run without ROS, and 11 end-to-end tests need a sourced ROS 2 environment. Hands-on runs, as of 0.1.0:
 
 - **Fake camera:** healthy, dark, frozen, no `camera_info`, silent each gave the expected finding.
 - **UR3 Gazebo sim** (head and wrist cameras, depth, point clouds, 7 streams): reads healthy. Pausing the sim made all 7 streams `STREAM_STALE` with a growing silence time, and they returned to healthy after the resume.

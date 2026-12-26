@@ -109,13 +109,15 @@ def main(argv=None):
     def on_cloud(topic):
         def cb(m):
             stamp, sim = stamp_of(m.header)
-            feed(s, topic, 'cloud', now(), stamp=stamp, points=m.width * m.height, sim=sim or clock_live())
+            feed(s, topic, 'cloud', now(), stamp=stamp, points=m.width * m.height, sim=sim or clock_live(),
+                 header_stamp=m.header.stamp.sec + m.header.stamp.nanosec / 1e9)
         return cb
 
     def on_scan(topic):
         def cb(m):
             stamp, sim = stamp_of(m.header)
-            feed(s, topic, 'scan', now(), stamp=stamp, stats=scan_stats(m.ranges, m.range_min, m.range_max), sim=sim or clock_live())
+            feed(s, topic, 'scan', now(), stamp=stamp, stats=scan_stats(m.ranges, m.range_min, m.range_max), sim=sim or clock_live(),
+                 header_stamp=m.header.stamp.sec + m.header.stamp.nanosec / 1e9)
         return cb
 
     def discover():

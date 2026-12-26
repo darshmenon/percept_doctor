@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- `FRAME_GAP` (warn): missing frames found from gaps in header stamps, for image, cloud and scan streams. Unit-tested; not run on a live camera.
+
 ## 0.3.1
 - Without a ROS 2 environment the command now says so instead of printing a traceback.
 

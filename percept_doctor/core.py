@@ -22,6 +22,8 @@ class Config:
     lag_max: float = 0.5         # s of header-stamp lag before STREAM_LAG
     window: float = 5.0          # s of history the checks look at
     scan_valid_min: float = 0.02  # LaserScan: fraction of beams with a return below which the scan is blind
+    gap_factor: float = 1.5      # a header-stamp step this many times the usual one means frames are missing
+    gap_frac: float = 0.05       # fraction of missing frames above which FRAME_GAP is reported
 
 
 @dataclass
@@ -34,7 +36,7 @@ class Stream:
     lags: deque = field(default_factory=lambda: deque(maxlen=300))     # (t, lag s)
     stats: deque = field(default_factory=lambda: deque(maxlen=300))    # (t, dict)
     sigs: deque = field(default_factory=lambda: deque(maxlen=64))      # frame signatures
-    hstamps: deque = field(default_factory=lambda: deque(maxlen=64))   # header stamps (s), as published
+    hstamps: deque = field(default_factory=lambda: deque(maxlen=300))  # header stamps (s), as published
 
 
 @dataclass
@@ -131,6 +133,16 @@ def rate(st, now, window):
     return (len(ts) - 1) / (ts[-1] - ts[0]) if len(ts) >= 3 and ts[-1] > ts[0] else None
 
 
+def missing_frames(stamps, factor=1.5):
+    """Frames missing from a run of header stamps, judged against the median step. None with too little to judge.
+    Repeated or backwards stamps (stuck driver, sim reset) are not steps and are ignored."""
+    steps = [b - a for a, b in zip(stamps, stamps[1:]) if a > 0 and b > a]
+    if len(steps) < 10:
+        return None
+    usual = float(np.median(steps))
+    return sum(int(round(d / usual)) - 1 for d in steps if d > factor * usual)
+
+
 def evaluate(s, now, c=Config()):
     f = []
     late = now - s.t0 > c.grace
@@ -159,6 +171,12 @@ def evaluate(s, now, c=Config()):
         lags = sorted(l for t, l in st.lags if t >= now - c.window)
         if len(lags) >= 3 and lags[len(lags) // 2] > c.lag_max:
             f.append(Finding(WARN, 'STREAM_LAG', f'{st.name} arrives {lags[len(lags) // 2]:.2f}s after its header stamp'))
+        n = sum(1 for t in st.times if t >= now - c.window)
+        stamps = list(st.hstamps)[-n:] if n else []
+        lost = missing_frames(stamps, c.gap_factor)
+        if lost is not None and lost >= 2 and lost / (len(stamps) + lost) > c.gap_frac:
+            f.append(Finding(WARN, 'FRAME_GAP', f'{st.name} is missing {lost} of {len(stamps) + lost} frames in the last '
+                             f'{c.window:g}s (gaps in header stamps): dropped by the driver or lost on the way here'))
         recent = [d for t, d in st.stats if t >= now - c.window]
         if st.kind == 'image':
             m = [d for d in recent if 'mean' in d]
@@ -223,6 +241,7 @@ HINTS = {
     'NO_SENSORS': 'check ROS_DOMAIN_ID and the namespace; `ros2 topic list -t | grep -E "Image|PointCloud2"`',
     'STREAM_NONE': 'the topic exists but nothing arrives: check the driver log and that your QoS is best_effort for sensor data',
     'STREAM_STALE': 'driver or bridge stopped: restart it, check USB/bandwidth, and in sim check the bridge is not paused',
+    'FRAME_GAP': 'compare with the driver\'s own log and `ros2 topic hz`; check USB bandwidth, CPU load and QoS depth (a busy subscriber, this one included, also drops frames)',
     'LOW_RATE': 'reduce resolution or fps load, check USB bandwidth and CPU, and use best_effort QoS',
     'STREAM_LAG': 'stamps trail the clock: check time sync and the driver\'s timestamping (use_sim_time on every node in sim)',
     'IMAGE_FLAT': 'remove the lens cap, check exposure and that the camera is not facing a blank surface',
